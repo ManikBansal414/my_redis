@@ -1,8 +1,34 @@
 #include <thread>
 #include "common.h"
 #include "RESPParser.h"
+#include "cmds.h"
+#include "redisstore.h"
 
 class RObject;
+
+void process_request(const std::vector<std::string>& req, int client_fd) {
+
+    if (req.size() == 0) {
+        return;
+    }
+
+    if (req[0] == "COMMAND") {
+        // apparently this is required for redis-cli
+        // during handshake, but I don't think it actually
+        // respects it. Sending a minimal response.
+        const char* response = "*1\r\n\r\nPING\r\n";
+        write_exactly(client_fd, response, strlen(response));
+    } else {
+        redis_func_type redis_func = get_redis_func(req[0]);
+        std::unique_ptr<redis::RObject> output = redis_func(req);
+        if (output == nullptr) {
+            throw RedisServerError("Redis cmd failed to return a valid RObject!");
+        }
+        std::string response = output->serialize();
+        write_exactly(client_fd, response.c_str(), response.size());
+    }
+}
+
 
 void handle_client(int client_fd) {
 
@@ -14,7 +40,7 @@ void handle_client(int client_fd) {
                 throw RedisServerError("Read empty request!");
             }
             req[0] = to_lower(req[0]);
-            // TODO: process request
+            process_request(req, client_fd);
         }  
         catch (std::runtime_error& e) {
             break;
@@ -88,4 +114,6 @@ int main() {
     if (close(server_fd)) {
         die("close");
     }
+
+    RedisStore::delInstance();
 }
