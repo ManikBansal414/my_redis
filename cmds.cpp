@@ -58,12 +58,78 @@ cmd_ret_type redis_set(const std::vector<std::string>& req) {
         throw RedisServerError("Bad input");
     }
 
+    std::time_t expiry_epoch = LONG_MAX;
+    int i = 3;
     if (req.size() < 3) {
-        return std::make_unique<redis::Error>("ERR syntax error");
+        goto syntax_error;
     }
 
-    RedisStore::getInstance().set(req[1], req[2]);
+    while(i < req.size()) {
+        if (to_lower(req[i]) == "ex") {
+            i++;
+            if (i >= req.size()) {
+                goto syntax_error;
+            }
+            std::time_t expiry_from_now;
+            try {
+                expiry_from_now = std::stol(req[i]);
+            } catch (const std::exception& e) {
+                goto out_of_range;
+            }
+            auto now = std::chrono::system_clock::now();
+            auto expiry = now + std::chrono::seconds(expiry_from_now);
+            expiry_epoch =  std::chrono::system_clock::to_time_t(expiry);
+
+        } else if (to_lower(req[i]) == "px") {
+            i++;
+            if (i >= req.size()) {
+                goto syntax_error;
+            }
+            std::time_t expiry_from_now;
+            try {
+                expiry_from_now = std::stol(req[i])/1000;
+            } catch (const std::exception& e) {
+                goto out_of_range;
+            }
+            auto now = std::chrono::system_clock::now();
+            auto expiry = now + std::chrono::seconds(expiry_from_now);
+            expiry_epoch =  std::chrono::system_clock::to_time_t(expiry);
+
+        } else if (to_lower(req[i]) == "exat") {
+            i++;
+            if (i >= req.size()) {
+                goto syntax_error;
+            }
+            try {
+                expiry_epoch = std::stol(req[i]);
+            } catch (const std::exception& e) {
+                goto out_of_range;
+            }
+        } else if (to_lower(req[i]) == "pxat") {
+            i++;
+            if (i >= req.size()) {
+                goto syntax_error;
+            }
+            try {
+                expiry_epoch = std::stol(req[i])/1000;
+            } catch (const std::exception& e) {
+                goto out_of_range;
+            }
+        } else {
+            goto syntax_error;
+        }
+        ++i;
+    }
+
+    RedisStore::getInstance().set(req[1], req[2], expiry_epoch);
     return std::make_unique<redis::SimpleString>("OK");
+
+    syntax_error:
+    return std::make_unique<redis::Error>("ERR syntax error");
+
+    out_of_range:
+    return std::make_unique<redis::Error>("ERR value is not an integer or out of range");
+
 }
 
 cmd_ret_type redis_get(const std::vector<std::string>& req) {
