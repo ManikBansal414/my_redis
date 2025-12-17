@@ -13,5 +13,9 @@ REDIS_CMD(ping)
 REDIS_CMD(echo)
 REDIS_CMD(set)
 REDIS_CMD(get)
+REDIS_CMD(exists)
+REDIS_CMD(del)
+REDIS_CMD(incr)
+REDIS_CMD(decr)
 
 redis_func_type get_redis_func(const std::string& cmd_name);

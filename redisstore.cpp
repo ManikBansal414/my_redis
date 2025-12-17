@@ -83,3 +83,29 @@ int RedisStore::erase(const std::string& key) {
     std::unique_lock<std::shared_mutex> lockdata(_datamutex);
     return data.erase(key);
 }
+/**
+ * reverse set to true means decr
+*/
+int RedisStore::incr(const std::string& key, bool reverse) {
+    std::unique_lock<std::shared_mutex> lock(_datamutex);
+    std::string str_val;
+    auto it = data.find(key);
+    if (it != data.end() && it->second.expiry_epoch > now_epoch()) {
+        int64_t int_val;
+        try{
+            int_val = std::stoll(it->second.val);
+        } catch (const std::exception& e) {
+            throw e;
+        }
+        int delta = reverse ? -1 : 1;
+        str_val = std::to_string(int_val+delta);
+        it->second.val = str_val;
+        return int_val+delta;
+    } else {
+        data[key] = {reverse ? "-1" : "1", LONG_MAX};
+        return reverse ? -1 : 1;
+    }
+
+    // should not reach here
+    return -1;
+}

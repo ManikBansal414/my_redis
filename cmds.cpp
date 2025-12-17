@@ -5,7 +5,11 @@ std::unordered_map<std::string, redis_func_type> cmd_map = {
     {"ping",    redis_ping},
     {"echo",    redis_echo},
     {"set",     redis_set},
-    {"get",     redis_get},};
+    {"get",     redis_get},
+    {"exists",  redis_exists},
+    {"del",     redis_del},
+    {"incr",    redis_incr},
+    {"decr",    redis_decr},};
 
 
 redis_func_type get_redis_func(const std::string& cmd_name) {
@@ -149,4 +153,90 @@ cmd_ret_type redis_get(const std::vector<std::string>& req) {
         return std::make_unique<redis::NullString>();
     }
     return std::make_unique<redis::SimpleString>(output);
+}
+
+cmd_ret_type redis_exists(const std::vector<std::string>& req) {
+
+    if (req.size() == 0 || req[0] != "exists") {
+        throw RedisServerError("Bad input");
+    }
+
+    int count = 0;
+    int i = 1;
+
+    if (req.size() < 2) {
+        return std::make_unique<redis::Error>("ERR syntax error");
+    }
+    
+    while(i < req.size()) {
+        if (RedisStore::getInstance().exists(req[i])) {
+            count++;
+        }
+        i++;
+    }
+    return std::make_unique<redis::Integer>(count);
+}
+
+
+cmd_ret_type redis_del(const std::vector<std::string>& req) {
+
+    if (req.size() == 0 || req[0] != "del") {
+        throw RedisServerError("Bad input");
+    }
+
+    int count = 0;
+    int i = 1;
+
+    if (req.size() < 2) {
+        return std::make_unique<redis::Error>("ERR syntax error");
+    }
+
+    while(i < req.size()) {
+        count += RedisStore::getInstance().erase(req[i]);
+        i++;
+    }
+    return std::make_unique<redis::Integer>(count);
+
+}
+
+cmd_ret_type redis_incr(const std::vector<std::string>& req) {
+
+    if (req.size() == 0 || req[0] != "incr") {
+        throw RedisServerError("Bad input");
+    }
+
+    if (req.size() != 2) {
+        return std::make_unique<redis::Error>("ERR syntax error");
+    }
+
+    try{
+        int64_t res = RedisStore::getInstance().incr(req[1]);
+        return std::make_unique<redis::Integer>(res);
+    } catch (const std::exception& e) {
+        goto out_of_range;
+    }
+
+    out_of_range:
+    return std::make_unique<redis::Error>("ERR value is not an integer or out of range");
+}
+
+cmd_ret_type redis_decr(const std::vector<std::string>& req) {
+
+    if (req.size() == 0 || req[0] != "decr") {
+        throw RedisServerError("Bad input");
+    }
+
+    if (req.size() != 2) {
+        return std::make_unique<redis::Error>("ERR syntax error");
+    }
+
+    try{
+        int64_t res = RedisStore::getInstance().incr(req[1], true);
+        return std::make_unique<redis::Integer>(res);
+    } catch (const std::exception& e) {
+        goto out_of_range;
+    }
+
+    out_of_range:
+    return std::make_unique<redis::Error>("ERR value is not an integer or out of range");
 }

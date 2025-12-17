@@ -55,6 +55,12 @@ class RedisStore {
     int erase(const std::string& key);
 
     /**
+     * Increment the value if it can be converted to integer
+     * Decrements if reverse = true
+    */
+    int incr(const std::string& key, bool reverse = false);
+
+    /**
      * clear out all the data from RedisStore
     */
     void clear();
