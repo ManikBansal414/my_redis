@@ -3,6 +3,7 @@
 RedisStore* RedisStore::_Instance = nullptr;
 std::mutex RedisStore::_Instancemutex;
 RedisStore::data_type RedisStore::data;
+RedisStore::list_type RedisStore::list_data;
 
 RedisStore& RedisStore::getInstance() {
 
@@ -32,6 +33,10 @@ void RedisStore::clear() {
     {
         std::unique_lock<std::shared_mutex> lock(_datamutex);
         data.clear();
+    }
+    {
+        std::unique_lock<std::shared_mutex> lock(_listmutex);
+        list_data.clear();
     }
     
 }
@@ -76,13 +81,30 @@ bool RedisStore::get(const std::string& key, std::string& value) const {
 bool RedisStore::exists(const std::string& key) const {
 
     static std::string temp;
-    return get(key, temp);
+    bool in_data = get(key, temp);
+    bool in_list_data = false;
+    std::shared_lock<std::shared_mutex> lock(_listmutex);
+    auto it = list_data.find(key);
+    if (it != list_data.end()) {
+        in_list_data = true;
+    }
+    return in_data || in_list_data;
 }
 
 int RedisStore::erase(const std::string& key) {
     std::unique_lock<std::shared_mutex> lockdata(_datamutex);
-    return data.erase(key);
+    int in_data = data.erase(key);
+    if (in_data) {
+        return in_data;
+    }
+    std::unique_lock<std::shared_mutex> locklist(_listmutex);
+    int in_list_data = list_data.erase(key);
+    if (in_list_data) {
+        return in_list_data;
+    }
+    return 0;
 }
+
 /**
  * reverse set to true means decr
 */
@@ -108,4 +130,62 @@ int RedisStore::incr(const std::string& key, bool reverse) {
 
     // should not reach here
     return -1;
+}
+
+int RedisStore::lpush(const std::string& key, const std::vector<std::string>& vals, bool reverse) {
+
+    std::unique_lock<std::shared_mutex> lock(_listmutex);
+
+    auto it = list_data.find(key);
+    if (it == list_data.end()) {
+        // maybe this is not required
+        list_data[key] = {};
+    }
+
+    for (auto val : vals) {
+        if (reverse) {
+            list_data[key].push_back(val);
+        } else {
+            list_data[key].push_front(val);
+        }
+    }
+
+    return list_data[key].size();
+
+}
+
+std::vector<std::string> RedisStore::lrange(const std::string& key, int start, int end) {
+    std::shared_lock<std::shared_mutex> lock(_listmutex);
+    auto it = list_data.find(key);
+    if (it == list_data.end()) {
+        return {};
+    }
+
+    if (start < 0) {
+        start = it->second.size() + start;
+        if (start < 0) {
+            // I think this should return empty list
+            // unless we are wrapping around
+            return {};
+        }
+    }
+    if (end < 0) {
+        end = it->second.size() + end;
+        if (end < 0) {
+            // I think this should return empty list
+            // unless we are wrapping around
+            return {};
+        }
+    }
+    if (end >= it->second.size()) {
+        end = it->second.size()-1;
+    }
+    if (start > end) {
+        return {};
+    }
+    std::vector<std::string> res;
+    for (int i=start; i<=end && i < it->second.size(); i++) {
+        res.push_back(it->second[i]);
+    }
+    return res;
 }

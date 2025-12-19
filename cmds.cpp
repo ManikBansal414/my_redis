@@ -9,7 +9,10 @@ std::unordered_map<std::string, redis_func_type> cmd_map = {
     {"exists",  redis_exists},
     {"del",     redis_del},
     {"incr",    redis_incr},
-    {"decr",    redis_decr},};
+    {"decr",    redis_decr},
+    {"lpush",   redis_lpush},
+    {"rpush",   redis_rpush},
+    {"lrange",  redis_lrange},};
 
 
 redis_func_type get_redis_func(const std::string& cmd_name) {
@@ -239,4 +242,81 @@ cmd_ret_type redis_decr(const std::vector<std::string>& req) {
 
     out_of_range:
     return std::make_unique<redis::Error>("ERR value is not an integer or out of range");
+}
+
+cmd_ret_type redis_lpush(const std::vector<std::string>& req) {
+
+    if (req.size() == 0 || req[0] != "lpush") {
+        throw RedisServerError("Bad input");
+    }
+
+    if (req.size() < 3) {
+        return std::make_unique<redis::Error>
+        ("ERR wrong number of arguments for 'lpush' command");
+    }
+
+    int i = 2;
+    std::vector<std::string> vals;
+    while (i < req.size()) {
+        vals.push_back(req[i]);
+        i++;
+    }
+    int res = RedisStore::getInstance().lpush(req[1], vals);
+    return std::make_unique<redis::Integer>(res);
+}
+
+cmd_ret_type redis_rpush(const std::vector<std::string>& req) {
+
+    if (req.size() == 0 || req[0] != "rpush") {
+        throw RedisServerError("Bad input");
+    }
+
+    if (req.size() < 3) {
+        return std::make_unique<redis::Error>
+        ("ERR wrong number of arguments for 'rpush' command");
+    }
+
+    int i = 2;
+    std::vector<std::string> vals;
+    while (i < req.size()) {
+        vals.push_back(req[i]);
+        i++;
+    }
+    int res = RedisStore::getInstance().lpush(req[1], vals, true);
+    return std::make_unique<redis::Integer>(res);
+}
+
+cmd_ret_type redis_lrange(const std::vector<std::string>& req) {
+
+    if (req.size() == 0 || req[0] != "lrange") {
+        throw RedisServerError("Bad input");
+    }
+
+    if (req.size() != 4) {
+        return std::make_unique<redis::Error>
+        ("ERR wrong number of arguments for 'lrange' command");
+    }
+
+    int64_t start;
+    int64_t end;
+    std::vector<std::string> res;
+    std::unique_ptr<redis::Array> arr = std::make_unique<redis::Array>();
+    try{
+        start = std::stoll(req[2]);
+        end = std::stoll(req[3]);
+    } catch (const std::exception& e) {
+        goto out_of_range;
+    }
+
+    res = RedisStore::getInstance().lrange(req[1], start, end);
+
+    for (auto str : res) {
+        arr->add_element(std::make_unique<redis::BulkString>(str));
+    }
+
+    return std::move(arr);
+
+    out_of_range:
+    return std::make_unique<redis::Error>("ERR value is not an integer or out of range");
+
 }

@@ -17,5 +17,8 @@ REDIS_CMD(exists)
 REDIS_CMD(del)
 REDIS_CMD(incr)
 REDIS_CMD(decr)
+REDIS_CMD(lpush)
+REDIS_CMD(rpush)
+REDIS_CMD(lrange)
 
 redis_func_type get_redis_func(const std::string& cmd_name);
