@@ -1,6 +1,9 @@
 #include "common.h"
 #include <shared_mutex>
 #include <deque>
+#include <nlohmann/json.hpp>
+
+#define STATEFILE "state.json"
 
 /**
  * To expiry of values
@@ -49,6 +52,19 @@ class RedisStore {
     */
     std::vector<std::string> lrange(const std::string& key, int start, int end);
 
+    /**
+     * Dump the in-memory state of redis to disk
+    */
+    bool dump();
+
+    /**
+     * load the in-memory state of redis from disk
+    */
+    bool restore();
+
+    /**
+     * clear out all the data from RedisStore
+    */
     void clear();
 
     RedisStore(const RedisStore&) = delete;
