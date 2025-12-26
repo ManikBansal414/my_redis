@@ -3,8 +3,18 @@
 #include "RESPParser.h"
 #include "cmds.h"
 #include "redisstore.h"
+#include "config.h"
 
 class RObject;
+
+void periodic_snapshot() {
+
+    while (true) {
+        redis_save({"save"});
+        std::this_thread::sleep_for(
+            std::chrono::minutes(redis::GlobalConfig.snapshot_period));
+    }
+}
 
 void process_request(const std::vector<std::string>& req, int client_fd) {
 
@@ -74,7 +84,7 @@ int setup_server() {
     // XXX Should htons be mandatory? Maybe not if both server and client
     // stay consistent. (Since your don't know endian-ness of the client
     // better to always use htons for portability)
-    serverAddr.sin_port = htons(2000);
+    serverAddr.sin_port = htons(redis::GlobalConfig.port);
     // Bind to any available interface
     // XXX Did not understand this fully
     serverAddr.sin_addr.s_addr = INADDR_ANY;
@@ -85,7 +95,7 @@ int setup_server() {
         die("listen");
     }
 
-    std::cout << "Server listening on port: 2000" << std::endl;
+    std::cout << "Server listening on port: " << redis::GlobalConfig.port << std::endl;
     return server_fd;
 }
 
@@ -109,11 +119,27 @@ void handle_clients(int server_fd) {
 
 int main() {
 
+    if (!redis::read_config()) {
+        std::cout << "Unable to read config\n" 
+                  << "Please ensure config.json exist and is correctly setup"
+                  << std::endl;
+        return 0;
+    }
+
+    if (!RedisStore::getInstance().restore()) {
+        std::cout << "State restoral failed! Continuing with empty state..." << std::endl;
+    } else {
+        std::cout << "Previous state restored!" << std::endl;
+    }
+
+    std::thread snapshot_thread(periodic_snapshot);
+
     int server_fd = setup_server();    
     handle_clients(server_fd);
     if (close(server_fd)) {
         die("close");
     }
 
+    snapshot_thread.join();
     RedisStore::delInstance();
 }
