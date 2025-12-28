@@ -1,0 +1,20 @@
+# Build directory
+bin/
+build/
+
+# Compiled objects
+*.o
+*.obj
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Build script
+build_commits.ps1
